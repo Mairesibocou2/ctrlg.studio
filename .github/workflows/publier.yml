@@ -1,0 +1,41 @@
+name: Publier le site
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dézipper le site
+        shell: bash
+        run: |
+          set -euo pipefail
+          zip=$(find . -maxdepth 1 -iname '*.zip' | head -n 1)
+          [ -n "$zip" ] || { echo "::error::Aucun fichier .zip dans le dépôt"; exit 1; }
+          unzip -q "$zip" -d contenu
+          page=$(find contenu -name index.html -not -path '*/__MACOSX/*' -printf '%d %p\n' | sort -n | head -n 1 | cut -d' ' -f2-)
+          [ -n "$page" ] || { echo "::error::Pas de index.html dans le zip"; exit 1; }
+          cp -r "$(dirname "$page")" public
+          chmod -R a+rX public
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+      - id: deployment
+        uses: actions/deploy-pages@v4
